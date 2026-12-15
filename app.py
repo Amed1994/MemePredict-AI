@@ -1,94 +1,139 @@
 
 import streamlit as st
 import pandas as pd
+from market_data import search_solana_tokens
 
 st.set_page_config(
     page_title="MemePredict AI",
-    page_icon="📊",
+    page_icon="🚀",
     layout="wide"
 )
 
 st.title("🚀 MemePredict AI")
 st.subheader("Solana Meme Coin Intelligence")
 
-st.info("Demo version: All displayed data is simulated.")
+st.success("Connected to DEX Screener market data")
 
-tokens = pd.DataFrame([
-    {
-        "Token": "MEME1",
-        "Market Cap": 120000,
-        "Volume": 45000,
-        "Liquidity": 18000,
-        "Buyers": 145,
-        "Sellers": 62,
-        "Phase": "Accumulation"
-    },
-    {
-        "Token": "MEME2",
-        "Market Cap": 250000,
-        "Volume": 90000,
-        "Liquidity": 35000,
-        "Buyers": 110,
-        "Sellers": 170,
-        "Phase": "Distribution"
-    },
-    {
-        "Token": "MEME3",
-        "Market Cap": 80000,
-        "Volume": 25000,
-        "Liquidity": 22000,
-        "Buyers": 95,
-        "Sellers": 40,
-        "Phase": "Re-Accumulation"
-    }
-])
-
-st.header("Market Scanner")
-
-c1, c2, c3 = st.columns(3)
-
-c1.metric("Tracked Tokens", len(tokens))
-c2.metric("Accumulation", 1)
-c3.metric("Distribution", 1)
-
-st.header("Token Analysis")
-
-st.dataframe(
-    tokens,
-    use_container_width=True,
-    hide_index=True
+st.caption(
+    "Real market data. Wyckoff AI classification is not yet implemented."
 )
 
-selected = st.selectbox(
-    "Select Token",
-    tokens["Token"]
-)
+@st.cache_data(ttl=30, show_spinner=False)
+def get_market_data(query):
+    return search_solana_tokens(query)
 
-token = tokens[tokens["Token"] == selected].iloc[0]
 
-st.header(f"Analysis: {selected}")
+st.header("🔎 Solana Token Scanner")
 
-a, b, c = st.columns(3)
+with st.form("token_search"):
+    query = st.text_input(
+        "Search token name, symbol or address",
+        value="BONK"
+    )
 
-a.metric("Market Cap", f"${token['Market Cap']:,}")
-b.metric("Volume", f"${token['Volume']:,}")
-c.metric("Liquidity", f"${token['Liquidity']:,}")
+    submitted = st.form_submit_button("Search Market")
 
-st.subheader("Wyckoff Phase")
 
-st.success(f"Detected Phase: {token['Phase']}")
+if submitted or query:
+    try:
+        with st.spinner("Fetching Solana market data..."):
+            df = get_market_data(query.strip())
 
-st.subheader("Market Activity")
+        if df.empty:
+            st.warning("No Solana trading pairs found.")
+        else:
+            st.header("📊 Market Scanner")
 
-activity = pd.DataFrame({
-    "Type": ["Buyers", "Sellers"],
-    "Count": [token["Buyers"], token["Sellers"]]
-})
+            c1, c2, c3 = st.columns(3)
 
-st.bar_chart(activity.set_index("Type"))
+            c1.metric("Trading Pairs", len(df))
 
-st.warning(
-    "This is a demonstration dashboard. "
-    "Real market data and validated Wyckoff detection "
-    "will be implemented in later stages."
+            c2.metric(
+                "Total 24h Volume",
+                f"${df['Volume 24h'].sum():,.0f}"
+            )
+
+            c3.metric(
+                "Total Liquidity",
+                f"${df['Liquidity'].sum():,.0f}"
+            )
+
+            st.subheader("Market Results")
+
+            st.dataframe(
+                df[
+                    [
+                        "Name",
+                        "Symbol",
+                        "Price USD",
+                        "Market Cap",
+                        "Liquidity",
+                        "Volume 24h",
+                        "Buys 24h",
+                        "Sells 24h",
+                        "Price Change 24h %",
+                        "DEX"
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.subheader("🔬 Token Details")
+
+            selected = st.selectbox(
+                "Select a trading pair",
+                df.index,
+                format_func=lambda i:
+                    f"{df.loc[i, 'Symbol']} - {df.loc[i, 'Name']}"
+            )
+
+            token = df.loc[selected]
+
+            a, b, c = st.columns(3)
+
+            a.metric(
+                "Price",
+                f"${token['Price USD']:.10f}"
+            )
+
+            b.metric(
+                "Market Cap",
+                f"${token['Market Cap']:,.0f}"
+            )
+
+            c.metric(
+                "Liquidity",
+                f"${token['Liquidity']:,.0f}"
+            )
+
+            d, e, f = st.columns(3)
+
+            d.metric("24h Volume", f"${token['Volume 24h']:,.0f}")
+
+            e.metric("Buys", int(token["Buys 24h"]))
+
+            f.metric("Sells", int(token["Sells 24h"]))
+
+            st.write("**Token Contract Address**")
+            st.code(token["Address"])
+
+            if token["Pair URL"]:
+                st.link_button(
+                    "Open Trading Pair",
+                    token["Pair URL"]
+                )
+
+            st.info(
+                "Wyckoff phase detection is under development. "
+                "No accumulation or distribution signal is confirmed yet."
+            )
+
+    except Exception as error:
+        st.error(f"Market data error: {error}")
+
+st.divider()
+
+st.caption(
+    "MemePredict AI | Solana Market Intelligence | Version 0.2"
 )
