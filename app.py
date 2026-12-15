@@ -137,3 +137,40 @@ st.divider()
 st.caption(
     "MemePredict AI | Solana Market Intelligence | Version 0.2"
 )
+
+
+from candle_data import get_historical_candles
+from wyckoff import analyze_wyckoff
+
+st.divider()
+st.subheader("Wyckoff Historical Analysis")
+
+pool_address = st.text_input(
+    "Pair Address",
+    value="BNBxJaEA8n9DUnDxZXV3V6aSVCoMPkcxMoxmgtNFQ5Cj"
+)
+
+if st.button("Analyze Historical Candles"):
+
+    with st.spinner("Fetching historical candles..."):
+
+        candles = get_historical_candles(
+            pool_address,
+            timeframe="hour",
+            limit=100
+        )
+
+    if candles.empty:
+        st.error("Could not retrieve historical candles.")
+
+    else:
+        st.success(f"Retrieved {len(candles)} candles")
+
+        st.dataframe(candles.tail(20))
+
+        result = analyze_wyckoff(candles)
+
+        st.subheader("Wyckoff Result")
+        st.write("Phase:", result["phase"])
+        st.write("Confidence:", result["confidence"])
+        st.json(result)
